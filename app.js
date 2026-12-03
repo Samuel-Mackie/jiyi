@@ -310,8 +310,11 @@ function inScope(c, scoped) {
   return s === 'all' || c.folders.includes(s);
 }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Deck folders (HSK 1, Food and ordering, …) are filled by their deck, so they aren't offered when you add or
+// edit a word yourself. They still show in Words and on the Study screen.
+const isDeckFolder = id => String(id).startsWith('deck-');
 function fselHTML(selected) {
-  const fl = sortedFolders();
+  const fl = sortedFolders().filter(f => !isDeckFolder(f.id));
   if (!fl.length) return '<span class="hint" style="margin:0">Make folders in the Words tab to group words for a test or a topic.</span>';
   return fl.map(f => `<button type="button" class="fchip" data-act="fchip-toggle" data-fid="${esc(f.id)}" aria-pressed="${selected.has(f.id)}">${esc(f.name)}</button>`).join('');
 }
@@ -1324,7 +1327,8 @@ function cardForm(card) {
         english: get('english').value.trim(),
         notes: get('notes').value.trim(),
         practice: get('practice').checked,
-        folders: pressed(),
+        // the deck folders aren't shown in the form, so an edited word keeps the ones it's in
+        folders: [...pressed(), ...(card ? ((state.cards.get(card.id) || card).folders || []).filter(isDeckFolder) : [])],
         sentences: $$('.ex', el).map(b => ({
           zh: b.querySelector('[data-k="zh"]').value.trim(),
           py: convertPinyin(b.querySelector('[data-k="py"]').value).trim().normalize('NFC'),
@@ -1558,7 +1562,7 @@ function renderDecks() {
       const missing = n - got;
       let btn;
       if (missing) btn = `<button class="btn compact" data-act="deck-add" data-deck="${esc(d.id)}">${got ? `Add ${missing} more` : 'Add'}</button>`;
-      else if (inF < n || !state.folders.has(fid)) btn = `<button class="btn compact secondary" data-act="deck-add" data-deck="${esc(d.id)}">Add to folder</button>`;
+      else if (inF < n || !state.folders.has(fid)) btn = `<button class="btn compact secondary" data-act="deck-add" data-deck="${esc(d.id)}">Put in folder</button>`;
       else btn = `<button class="btn compact secondary" data-act="deck-open" data-deck="${esc(d.id)}">Open</button>`;
       return `<div class="deck">
         <button class="deck-main" data-act="deck-view" data-deck="${esc(d.id)}" aria-label="See the words in ${esc(d.name)}">
