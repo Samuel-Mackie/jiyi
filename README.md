@@ -3,7 +3,7 @@
 A free flashcard app for learning Mandarin, made for speaking and listening. It runs in the browser, installs on your phone's home screen and works offline.
 
 - **FSRS-5 scheduling**, the memory model built into Anki.
-- **Starter decks:** HSK 1 and HSK 2 (2025 syllabus), plus topic decks: survival phrases, food and ordering, getting around, shopping and money, daily life in China, meeting people, and health and emergencies. Every word has pinyin, a meaning, an example sentence and notes on common traps.
+- **Starter decks:** HSK 1, HSK 2 and HSK 3 (2025 syllabus), plus topic decks: survival phrases, food and ordering, getting around, shopping and money, daily life in China, meeting people, and health and emergencies. Every word has pinyin, a meaning, an example sentence and, where it helps, a note on a common trap. Look through a deck's words and add them all or just the ones you pick.
 - **Automatic pinyin** from the hanzi as you type, for words and example sentences, with 一/不 tone changes and neutral tones. It can be turned off in Options.
 - **Tone colors**, and pinyin typed with tone numbers turns into marks (ni3 hao3 → nǐ hǎo).
 - **Azure neural voices** with audio saved on the device, or the device's own voice.
@@ -45,7 +45,7 @@ On iPhone the home-screen app and Safari keep separate storage, so cards you add
 
 ## 3. Get started
 
-Open **Add → Decks** and add a starter deck. New words come in at your daily limit (15 by default, change it in Options). To pick exactly which words you practice, go to **Words → Practicing → Choose words**, and filter by folder.
+Open **Add → Decks** and tap a deck to see its words. Tap a word for its example sentence, then add the whole deck or tick just the words you want. Each word shows whether you already have it, and whether you're practicing it or know it (tap to switch). New words come in at your daily limit (15 by default, change it in Options). To pick exactly which words you practice, go to **Words → Practicing → Choose words**, and filter by folder.
 
 To bring in your own list, use **Options → Import words**:
 
