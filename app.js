@@ -1450,7 +1450,7 @@ function setAddMode(m) {
   if (m === 'decks') renderDecks();
   if (currentView === 'add') setActions(addActions());
 }
-const addActions = () => addMode === 'many' ? BULK_BTN : addMode === 'decks' ? '' : SAVE_BTN;
+const addActions = () => addMode === 'many' ? BULK_BTN : addMode === 'decks' ? deckActions() : SAVE_BTN;
 function saveNew() {
   const v = addForm.read();
   if (!v.hanzi) { addForm.error('Add the hanzi for this card.'); addForm.focus(); return; }
@@ -1524,10 +1524,14 @@ async function bulkAdd() {
 
 /* ---------- standard decks ---------- */
 let deckPractice = true;
+let deckView = null;           // a deck's word list: { id, sel: Set of hanzi to add, open: hanzi shown in full, filter }
 const deckFolderId = id => 'deck-' + id;
+const findDeck = id => (window.JIYI_DECKS && window.JIYI_DECKS.decks.find(x => x.id === id)) || null;
+const practiceSwitch = short => `<label class="switch field"><span>Practice the words I add<span class="hint">${short ? 'Off: they’re added as words you know.' : `New words come in at your limit of ${state.settings.newPerDay} a day. Off: they’re added as words you know, without reviews.`}</span></span><input type="checkbox" id="deck-practice"${deckPractice ? ' checked' : ''}></label>`;
 function renderDecks() {
   const box = $('#add-decks');
   if (!box) return;
+  if (currentView === 'add' && addMode === 'decks') setActions(deckActions());
   if (!window.JIYI_DECKS) {
     box.innerHTML = '<p class="list-note">Loading decks…</p>';
     loadDecks().then(() => { if (addMode === 'decks') renderDecks(); }).catch(() => {
@@ -1535,6 +1539,8 @@ function renderDecks() {
     });
     return;
   }
+  if (deckView && !findDeck(deckView.id)) deckView = null;
+  if (deckView) { renderDeckView(box); return; }
   const have = new Map();
   for (const c of state.cards.values()) have.set(c.hanzi, c);
   const groups = [];
@@ -1543,8 +1549,8 @@ function renderDecks() {
     if (!g) groups.push(g = { name: d.group, decks: [] });
     g.decks.push(d);
   }
-  box.innerHTML = `<p class="deck-intro">Ready-made words with pinyin, meaning, an example sentence and notes on common traps. Each deck goes into its own folder, and words you already have keep their progress.</p>
-    <label class="switch field"><span>Practice the words I add<span class="hint">New words come in at your limit of ${state.settings.newPerDay} a day. Off: they’re added without reviews, and you choose which to practice under Words → Practicing → Choose words.</span></span><input type="checkbox" id="deck-practice"${deckPractice ? ' checked' : ''}></label>` +
+  box.innerHTML = `<p class="deck-intro">Ready-made words with pinyin, meaning, an example sentence and notes on common traps. Tap a deck to see its words and pick the ones you want. Each deck goes into its own folder, and words you already have keep their progress.</p>
+    ${practiceSwitch()}` +
     groups.map(g => `<h2 class="h2 deck-group">${g.name === 'HSK' ? 'HSK, 2025 syllabus' : esc(g.name)}</h2>` + g.decks.map(d => {
       const n = d.words.length, fid = deckFolderId(d.id);
       let got = 0, inF = 0;
@@ -1555,18 +1561,19 @@ function renderDecks() {
       else if (inF < n || !state.folders.has(fid)) btn = `<button class="btn compact secondary" data-act="deck-add" data-deck="${esc(d.id)}">Add to folder</button>`;
       else btn = `<button class="btn compact secondary" data-act="deck-open" data-deck="${esc(d.id)}">Open</button>`;
       return `<div class="deck">
-        <div class="deck-main">
-          <p class="deck-name">${esc(d.name)} <span class="deck-zh" lang="zh-CN">${esc(d.zh)}</span></p>
-          <p class="deck-desc">${esc(d.desc)}</p>
-          <p class="deck-meta">${n} ${plural(n, 'word')}${got ? ` · you have ${got === n ? 'all' : got}` : ''}</p>
-          ${got ? `<div class="meter"><i style="width:${got / n * 100}%"></i></div>` : ''}
-        </div>
+        <button class="deck-main" data-act="deck-view" data-deck="${esc(d.id)}" aria-label="See the words in ${esc(d.name)}">
+          <span class="deck-name">${esc(d.name)} <span class="deck-zh" lang="zh-CN">${esc(d.zh)}</span></span>
+          <span class="deck-desc">${esc(d.desc)}</span>
+          <span class="deck-meta">${n} ${plural(n, 'word')}${got ? ` · you have ${got === n ? 'all' : got}` : ''} · <span class="deck-see">See words ›</span></span>
+          ${got ? `<span class="meter"><i style="width:${got / n * 100}%"></i></span>` : ''}
+        </button>
         ${btn}
       </div>`;
     }).join('')).join('');
 }
-function addDeck(id) {
-  const d = window.JIYI_DECKS && window.JIYI_DECKS.decks.find(x => x.id === id);
+// Adds the whole deck, or only the words in `pick` (a Set of hanzi).
+function addDeck(id, pick) {
+  const d = findDeck(id);
   if (!d) return;
   const practice = $('#deck-practice') ? $('#deck-practice').checked : deckPractice;
   const fid = deckFolderId(d.id), now = Date.now();
@@ -1577,6 +1584,7 @@ function addDeck(id) {
   const texts = [];
   d.words.forEach((w, i) => {
     const [hanzi, pinyin, english, notes, ex] = w;
+    if (pick && !pick.has(hanzi)) return;
     const old = byHanzi.get(hanzi);
     if (old) {
       had++;
@@ -1602,9 +1610,73 @@ function addDeck(id) {
   let msg = added ? `Added ${added} ${plural(added, 'word')} to “${d.name}”.` : `All ${had} words are in “${d.name}”.`;
   if (added && had) msg += ` ${had} you already had are in the folder too.`;
   if (added && practice) msg += ` New words come in at ${state.settings.newPerDay} a day.`;
+  else if (added) msg += ' They’re added as words you know.';
   toast(msg);
+  if (deckView) deckView.sel.clear();
   renderDecks();
 }
+
+/* ---------- a deck's word list ---------- */
+const DECK_FILTERS = [['all', 'All'], ['new', 'Not added'], ['practice', 'Practicing'], ['known', 'Known']];
+// Each word's status by hanzi: null (not added), or the card you have.
+function deckStatus(d) {
+  const have = new Map();
+  for (const c of state.cards.values()) have.set(c.hanzi, c);
+  return d.words.map(w => ({ w, c: have.get(w[0]) || null }));
+}
+const deckKind = x => !x.c ? 'new' : x.c.practice ? 'practice' : 'known';
+function renderDeckView(box) {
+  const d = findDeck(deckView.id), v = deckView;
+  const rows = deckStatus(d), count = { all: rows.length, new: 0, practice: 0, known: 0 };
+  rows.forEach(x => count[deckKind(x)]++);
+  for (const h of v.sel) if (!rows.some(x => x.w[0] === h && !x.c)) v.sel.delete(h);   // added meanwhile
+  const shown = rows.filter(x => v.filter === 'all' || deckKind(x) === v.filter);
+  const fresh = shown.filter(x => !x.c).length;
+  box.innerHTML = `<button class="link deck-back" data-act="deck-back">‹ All decks</button>
+    <h2 class="h1 deck-title">${esc(d.name)} <span class="deck-zh" lang="zh-CN">${esc(d.zh)}</span></h2>
+    <div class="seg dk-seg" role="group" aria-label="Show">${DECK_FILTERS.map(([k, l]) => `<button type="button" data-act="dk-filter" data-f="${k}" aria-pressed="${v.filter === k}"><span>${l}</span><b>${count[k]}</b></button>`).join('')}</div>
+    ${count.new ? practiceSwitch(true) : ''}
+    <div class="dk-tools"><span>Tap a word for its example.</span>${fresh ? `<span><button class="link" data-act="dk-sel-all">Tick all ${fresh}</button>${v.sel.size ? '<button class="link" data-act="dk-sel-none">Clear</button>' : ''}</span>` : ''}</div>
+    <div class="list dk-list">${shown.map(x => deckRowHTML(x, v)).join('') || '<p class="list-note">No words here.</p>'}</div>`;
+}
+function deckRowHTML(x, v) {
+  const [h, py, en, notes, ex] = x.w, open = v.open === h;
+  let right;
+  if (!x.c) {
+    const on = v.sel.has(h);
+    right = `<button class="dk-pick${on ? ' on' : ''}" data-act="dk-pick" data-h="${esc(h)}" aria-pressed="${on}" aria-label="Add ${esc(h)}"><span class="check">${ICON.check}</span></button>`;
+  } else {
+    right = `<button class="dk-tag${x.c.practice ? ' on' : ''}" data-act="dk-practice" data-h="${esc(h)}" aria-pressed="${x.c.practice}" aria-label="${x.c.practice ? 'Practicing. Tap to stop practicing' : 'Known, not practiced. Tap to practice'}">${x.c.practice ? 'Practicing' : 'Known'}</button>`;
+  }
+  const detail = open ? `<div class="dk-detail">
+      <div class="dk-say"><button class="chip" data-act="say" data-say="${esc(h)}" aria-label="Play word">${ICON.play}</button><button class="chip" data-act="say" data-slow="1" data-say="${esc(h)}" aria-label="Play word slowly">Slow</button></div>
+      ${notes ? `<p class="notes">${esc(notes)}</p>` : ''}
+      ${(ex || []).map(s => `<div class="ex-view">
+        <div><p class="ex-zh" lang="zh-CN">${highlight(s[0], h)}</p>${s[1] ? `<p class="ex-py">${esc(s[1])}</p>` : ''}${s[2] ? `<p class="ex-en">${esc(s[2])}</p>` : ''}</div>
+        <div class="ex-btns"><button class="chip" data-act="say" data-say="${esc(s[0])}" aria-label="Play sentence">${ICON.play}</button><button class="chip" data-act="say" data-slow="1" data-say="${esc(s[0])}" aria-label="Play sentence slowly">Slow</button></div>
+      </div>`).join('')}
+    </div>` : '';
+  return `<div class="dk-row${open ? ' open' : ''}">
+      <button class="dk-main" data-act="dk-open" data-h="${esc(h)}" aria-expanded="${open}">
+        <span class="rh" lang="zh-CN">${esc(h)}</span>
+        <span class="rm"><span class="rp">${pinyinHTML(py)}</span><span class="re">${esc(en)}</span></span>
+      </button>${right}
+    </div>${detail}`;
+}
+// The dock: add the ticked words, or the whole deck.
+function deckActions() {
+  if (!deckView) return '';
+  const d = findDeck(deckView.id);
+  if (!d) return '';
+  const n = deckView.sel.size;
+  if (n) return `<button class="btn" data-act="dk-add-sel">Add ${n} ${plural(n, 'word')}</button>`;
+  const rows = deckStatus(d), missing = rows.filter(x => !x.c).length, fid = deckFolderId(d.id);
+  if (missing) return `<button class="btn" data-act="deck-add" data-deck="${esc(d.id)}">${missing === rows.length ? `Add all ${missing} words` : `Add the other ${missing} ${plural(missing, 'word')}`}</button>`;
+  if (!state.folders.has(fid) || rows.some(x => !x.c.folders.includes(fid))) return `<button class="btn secondary" data-act="deck-add" data-deck="${esc(d.id)}">Put them all in the “${esc(d.name)}” folder</button>`;
+  return `<button class="btn secondary" data-act="deck-open" data-deck="${esc(d.id)}">Open in Words</button>`;
+}
+// Re-render the word list without jumping: the page keeps its scroll position.
+function rerenderDeck() { const m = $('#main'), y = m.scrollTop; renderDecks(); m.scrollTop = y; }
 function openDeck(id) {
   const fid = deckFolderId(id);
   if (!state.folders.has(fid)) return;
@@ -2852,6 +2924,19 @@ document.addEventListener('click', e => {
     case 'add-mode': setAddMode(t.dataset.mode); break;
     case 'go-decks': addMode = 'decks'; showView('add'); setAddMode('decks'); break;
     case 'deck-add': addDeck(t.dataset.deck); break;
+    case 'deck-view': deckView = { id: t.dataset.deck, sel: new Set(), open: null, filter: 'all' }; renderDecks(); $('#main').scrollTop = 0; break;
+    case 'deck-back': deckView = null; renderDecks(); $('#main').scrollTop = 0; break;
+    case 'dk-filter': if (deckView) { deckView.filter = t.dataset.f; deckView.open = null; rerenderDeck(); } break;
+    case 'dk-open': if (deckView) { deckView.open = deckView.open === t.dataset.h ? null : t.dataset.h; rerenderDeck(); } break;
+    case 'dk-pick': if (deckView) { const h = t.dataset.h; if (deckView.sel.has(h)) deckView.sel.delete(h); else deckView.sel.add(h); rerenderDeck(); } break;
+    case 'dk-sel-all': if (deckView) { const d = findDeck(deckView.id); deckStatus(d).forEach(x => { if (!x.c && (deckView.filter === 'all' || deckView.filter === 'new')) deckView.sel.add(x.w[0]); }); rerenderDeck(); } break;
+    case 'dk-sel-none': if (deckView) { deckView.sel.clear(); rerenderDeck(); } break;
+    case 'dk-add-sel': if (deckView && deckView.sel.size) { const m = $('#main'), y = m.scrollTop; addDeck(deckView.id, new Set(deckView.sel)); m.scrollTop = y; } break;
+    case 'dk-practice': {
+      const c = [...state.cards.values()].find(x => x.hanzi === t.dataset.h);
+      if (c) { c.practice = !c.practice; persistCard(c.id, false, 5000); if (c.practice) Prefetch.add(cardTexts(c)); rerenderDeck(); }
+      break;
+    }
     case 'deck-open': openDeck(t.dataset.deck); break;
     case 'decks-retry': renderDecks(); break;
     case 'fill-py': autoFillWord(t.closest('.form'), true); break;
